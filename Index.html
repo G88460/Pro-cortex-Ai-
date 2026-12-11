@@ -1,0 +1,156 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRO CORTEX AI</title>
+<style>
+body{margin:0;background:#080d1c;color:white;font-family:Arial;text-align:center;padding:15px}
+.card{background:#151e32;padding:18px;margin:12px auto;border-radius:14px;max-width:500px}
+h1{color:#00e5ff}
+button,select{padding:12px;margin:6px;border:0;border-radius:8px;font-weight:bold}
+button{background:#00d5e8;color:#06111b}
+input{padding:12px;width:75%;border-radius:8px;border:0}
+.green{color:#00ff9d}.red{color:#ff526c}
+.big{font-size:30px;color:#00e5ff}
+</style>
+</head>
+<body>
+<h1>⚡ PRO CORTEX AI</h1>
+<p>DERIV DIGIT ANALYSIS SCANNER</p>
+
+<div class="card">
+<h3>Market Selection</h3>
+<select id="market">
+<option value="R_100">Volatility 100</option>
+<option value="R_75">Volatility 75</option>
+<option value="R_50">Volatility 50</option>
+<option value="R_25">Volatility 25</option>
+<option value="R_10">Volatility 10</option>
+</select>
+<br>
+<button onclick="connect()">CONNECT DERIV</button>
+<button onclick="stop()">DISCONNECT</button>
+<p id="status">Disconnected</p>
+</div>
+
+<div class="card">
+<h3>LIVE TICKS</h3>
+<div class="big" id="digit">--</div>
+<p>Last Digit</p>
+<p>Ticks collected: <span id="count">0</span>/100</p>
+</div>
+
+<div class="card">
+<h3>DIGIT FREQUENCY</h3>
+<div id="frequency">Waiting for ticks...</div>
+</div>
+
+<div class="card">
+<h3>ENTRY SIGNAL SCANNER</h3>
+<p>Strategy</p>
+<select id="strategy">
+<option value="all">All strategies</option>
+<option value="match">Match</option>
+<option value="differs">Differs</option>
+<option value="odd">Odd</option>
+<option value="even">Even</option>
+</select>
+<p>Entry Mode</p>
+<select id="mode">
+<option>Manual</option>
+<option>Automatic signals</option>
+</select>
+<button onclick="analyze()">SCAN SIGNAL</button>
+<h2 id="signal">WAITING</h2>
+<p id="confidence">Confidence: --</p>
+<p id="reason">Collecting market data</p>
+</div>
+
+<div class="card">
+<h3>RISK MANAGEMENT</h3>
+<input id="stake" type="number" value="1" min="0.35" placeholder="Stake">
+<p>Suggested maximum risk per trade: 1% of balance.</p>
+<p>Never chase losses.</p>
+</div>
+
+<div class="card">
+<h3>MANUAL ENTRY</h3>
+<input id="target" type="number" min="0" max="9" placeholder="Enter digit 0-9">
+<button onclick="manual()">CHECK DIGIT</button>
+<p id="manualResult">No selection</p>
+</div>
+
+<script>
+let ws=null;
+let ticks=[];
+let running=false;
+
+function connect(){
+stop();
+let market=document.getElementById("market").value;
+ws=new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+ws.onopen=()=>{
+running=true;
+document.getElementById("status").innerText="Connected";
+ws.send(JSON.stringify({ticks:market,subscribe:1}));
+};
+ws.onmessage=(event)=>{
+let data=JSON.parse(event.data);
+if(data.tick){
+let quote=String(data.tick.quote);
+let d=Number(quote.slice(-1));
+ticks.push(d);
+if(ticks.length>100)ticks.shift();
+document.getElementById("digit").innerText=d;
+document.getElementById("count").innerText=ticks.length;
+frequency();
+}
+};
+ws.onerror=()=>document.getElementById("status").innerText="Connection error";
+ws.onclose=()=>{
+running=false;
+document.getElementById("status").innerText="Disconnected";
+};
+}
+function stop(){
+if(ws){ws.close();ws=null;}
+running=false;
+}
+function frequency(){
+let html="";
+for(let i=0;i<10;i++){
+let n=ticks.filter(x=>x===i).length;
+html+=i+": "+n+" ("+(ticks.length?(n/ticks.length*100).toFixed(1):0)+"%)<br>";
+}
+document.getElementById("frequency").innerHTML=html;
+}
+function analyze(){
+if(ticks.length<20){
+document.getElementById("signal").innerText="COLLECTING DATA";
+document.getElementById("reason").innerText="Wait for at least 20 ticks.";
+return;
+}
+let strategy=document.getElementById("strategy").value;
+let odd=ticks.filter(x=>x%2===1).length;
+let even=ticks.length-odd;
+let max=Math.max(odd,even);
+let conf=max/ticks.length*100;
+let signal=strategy==="all"?(odd>even?"ODD":"EVEN"):strategy.toUpperCase();
+document.getElementById("signal").innerText=signal;
+document.getElementById("confidence").innerText="Historical frequency: "+conf.toFixed(1)+"%";
+document.getElementById("reason").innerText="Based on last "+ticks.length+" ticks. This is descriptive analysis, not a reliable prediction.";
+}
+function manual(){
+let d=document.getElementById("target").value;
+if(d===""||d<0||d>9){
+document.getElementById("manualResult").innerText="Enter a digit from 0 to 9";
+return;
+}
+document.getElementById("manualResult").innerText=
+"Selected digit: "+d+". Match or Differs is ready for manual review.";
+}
+</script>
+</body>
+</html>
