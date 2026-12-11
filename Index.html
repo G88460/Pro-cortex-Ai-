@@ -3,6 +3,276 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PRO CORTEX AI</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;
+ background:#07111f;
+ color:#fff;
+ font-family:Arial,sans-serif;
+ padding:15px;
+}
+.container{max-width:600px;margin:auto}
+h1{text-align:center;color:#00f5ff;font-size:27px}
+.subtitle{text-align:center;color:#9db4ca}
+.card{
+ background:#101f32;
+ border:1px solid #16415b;
+ border-radius:13px;
+ padding:16px;
+ margin:14px 0;
+}
+h3{color:#00e5ff;margin-top:0}
+input,select,button{
+ width:100%;
+ padding:13px;
+ margin:7px 0;
+ border-radius:8px;
+ border:none;
+ font-size:16px;
+}
+input,select{background:#07111f;color:white;border:1px solid #24506a}
+button{
+ background:#00d5e9;
+ color:#00121c;
+ font-weight:bold;
+ cursor:pointer;
+}
+button.secondary{background:#29435b;color:white}
+.stats{
+ display:grid;
+ grid-template-columns:repeat(2,1fr);
+ gap:10px;
+}
+.stat{
+ background:#07111f;
+ padding:14px;
+ border-radius:9px;
+ text-align:center;
+}
+.stat strong{display:block;color:#00f5ff;font-size:23px;margin-top:7px}
+.signal{text-align:center;font-size:25px;color:#00ff9d;font-weight:bold}
+#digits{
+ display:flex;
+ flex-wrap:wrap;
+ gap:6px;
+}
+.digit{
+ background:#18344b;
+ padding:9px;
+ border-radius:6px;
+ min-width:30px;
+ text-align:center;
+}
+small{color:#9db4ca}
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>⚡ PRO CORTEX AI</h1>
+<p class="subtitle">DERIV DIGIT ANALYSIS & ENTRY SCANNER</p>
+
+<div class="card">
+<h3>LIVE MARKET CONNECTION</h3>
+<select id="market">
+<option value="R_100">Volatility 100 Index</option>
+<option value="R_75">Volatility 75 Index</option>
+<option value="R_50">Volatility 50 Index</option>
+<option value="R_25">Volatility 25 Index</option>
+<option value="R_10">Volatility 10 Index</option>
+<option value="1HZ100V">Volatility 100 (1s)</option>
+</select>
+<button onclick="connect()">CONNECT TO DERIV</button>
+<p id="status">Status: Disconnected</p>
+<p>Latest tick: <strong id="price">---</strong></p>
+<p>Last digit: <strong id="lastDigit">---</strong></p>
+</div>
+
+<div class="card">
+<h3>LIVE DIGIT STATISTICS</h3>
+<div class="stats">
+<div class="stat">Even digits<strong id="even">0%</strong></div>
+<div class="stat">Odd digits<strong id="odd">0%</strong></div>
+<div class="stat">Matches<strong id="matches">0</strong></div>
+<div class="stat">Differs<strong id="differs">0</strong></div>
+</div>
+</div>
+
+<div class="card">
+<h3>ENTRY SIGNAL SCANNER</h3>
+<label>Trading strategy</label>
+<select id="strategy">
+<option value="even">EVEN</option>
+<option value="odd">ODD</option>
+<option value="match">MATCH</option>
+<option value="differs">DIFFERS</option>
+</select>
+
+<label>Prediction mode</label>
+<select id="mode">
+<option value="auto">Automatic analysis</option>
+<option value="manual">Manual analysis</option>
+</select>
+
+<label>Match digit (0-9)</label>
+<input type="number" id="target" min="0" max="9" value="5">
+
+<button onclick="scan()">SCAN ENTRY SIGNAL</button>
+<div class="signal" id="signal">WAITING</div>
+<p id="explanation">Connect to Deriv to begin analysis.</p>
+</div>
+
+<div class="card">
+<h3>100 TICK ANALYSIS</h3>
+<p>Ticks collected: <strong id="count">0</strong>/100</p>
+<div id="digits"></div>
+<button class="secondary" onclick="resetData()">RESET ANALYSIS</button>
+</div>
+
+<div class="card">
+<h3>RISK MANAGEMENT</h3>
+<p>Analysis only: No automatic trades are placed.</p>
+<p>Always verify signals and use a demo account before considering real trades.</p>
+<small>Digit frequencies are historical observations, not guaranteed predictions.</small>
+</div>
+
+</div>
+
+<script>
+let ws=null;
+let history=[];
+let running=false;
+
+function connect(){
+ if(ws) ws.close();
+
+ const symbol=document.getElementById("market").value;
+ document.getElementById("status").textContent="Connecting...";
+
+ ws=new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+
+ ws.onopen=()=>{
+  document.getElementById("status").textContent="Connected";
+  ws.send(JSON.stringify({
+   ticks: symbol,
+   subscribe:1
+  }));
+ };
+
+ ws.onmessage=(event)=>{
+  const data=JSON.parse(event.data);
+
+  if(data.tick){
+   const price=data.tick.quote.toString();
+   const digit=Number(price.slice(-1));
+
+   document.getElementById("price").textContent=price;
+   document.getElementById("lastDigit").textContent=digit;
+
+   history.push(digit);
+   if(history.length>100) history.shift();
+
+   updateStats();
+  }
+
+  if(data.error){
+   document.getElementById("status").textContent=
+    "Error: "+data.error.message;
+  }
+ };
+
+ ws.onclose=()=>{
+  document.getElementById("status").textContent="Disconnected";
+ };
+
+ ws.onerror=()=>{
+  document.getElementById("status").textContent="Connection error";
+ };
+}
+
+function updateStats(){
+ const total=history.length;
+ const even=history.filter(x=>x%2===0).length;
+ const odd=total-even;
+
+ document.getElementById("even").textContent=
+  total?Math.round(even/total*100)+"%":"0%";
+
+ document.getElementById("odd").textContent=
+  total?Math.round(odd/total*100)+"%":"0%";
+
+ document.getElementById("matches").textContent=
+  history.filter(x=>x===Number(document.getElementById("target").value)).length;
+
+ document.getElementById("differs").textContent=
+  history.filter(x=>x!==Number(document.getElementById("target").value)).length;
+
+ document.getElementById("count").textContent=total;
+
+ document.getElementById("digits").innerHTML=
+  history.slice().reverse().map(x=>
+   '<span class="digit">'+x+'</span>'
+  ).join("");
+}
+
+function scan(){
+ if(history.length<10){
+  document.getElementById("signal").textContent="WAIT";
+  document.getElementById("explanation").textContent=
+   "Collect at least 10 ticks before scanning.";
+  return;
+ }
+
+ const strategy=document.getElementById("strategy").value;
+ const target=Number(document.getElementById("target").value);
+ const recent=history.slice(-20);
+
+ let count=0;
+ let success=0;
+
+ recent.forEach(d=>{
+  count++;
+  if(strategy==="even" && d%2===0) success++;
+  if(strategy==="odd" && d%2!==0) success++;
+  if(strategy==="match" && d===target) success++;
+  if(strategy==="differs" && d!==target) success++;
+ });
+
+ const rate=success/count*100;
+
+ let result="WAIT";
+ let message="No strong historical signal. Continue observing.";
+
+ if(rate>=60){
+  result="OBSERVE";
+  message="Historical frequency is elevated ("+
+   rate.toFixed(1)+"%). This is not a guaranteed entry.";
+ }else if(rate<=40){
+  result="LOW FREQUENCY";
+  message="This outcome has appeared less often in the last 20 ticks.";
+ }
+
+ document.getElementById("signal").textContent=result;
+ document.getElementById("explanation").textContent=message;
+}
+
+function resetData(){
+ history=[];
+ updateStats();
+ document.getElementById("signal").textContent="WAITING";
+ document.getElementById("explanation").textContent="Analysis reset.";
+}
+</script>
+</body>
+</html>
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PRO CORTEX AI</title>
 <style>
